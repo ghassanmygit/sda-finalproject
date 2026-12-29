@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   getHargaNasional,
-  getHargaProvinsi,
+  getHargaProvinsiPage,
   getGrafSelisih,
   getMaster,
 } from "../services/api";
@@ -147,6 +147,73 @@ function useApiData(fetchFunction, normalizeFunction) {
   return { data, loading, error };
 }
 
+// ==========================================
+// CUSTOM HOOK HARGA PROVINSI
+// ==========================================
+
+function useHargaProvinsi() {
+  const [data, setData] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [progress, setProgress] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+
+    async function fetchProvinsi() {
+      try {
+        setLoading(true);
+        setError("");
+        setProgress(0);
+
+        const limit = 500;
+        let offset = 0;
+        let allItems = [];
+        let hasMore = true;
+
+        while (hasMore && active) {
+          const response = await getHargaProvinsiPage(limit, offset);
+
+          const items = Array.isArray(response)
+            ? response
+            : response?.items || response?.data || [];
+
+          allItems = [...allItems, ...items];
+
+          if (active) {
+            setData(normalizeProvinsi(allItems));
+            setProgress(allItems.length);
+          }
+
+          hasMore = response?.hasMore ?? items.length === limit;
+
+          if (items.length === 0) {
+            hasMore = false;
+          }
+
+          offset += items.length;
+        }
+      } catch (err) {
+        if (active) {
+          setError(err.message || "Gagal mengambil data harga provinsi.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    fetchProvinsi();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return { data, loading, error, progress };
+}
+
 function useMasterData(tipe) {
   const [data, setData] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -197,11 +264,9 @@ function useMasterData(tipe) {
 
 // Fungsi pembungkus agar referensi fungsi tetap stabil.
 const fetchNasional = () => getHargaNasional();
-const fetchProvinsi = () => getHargaProvinsi();
 const fetchGrafSelisih = () => getGrafSelisih();
 
 const normalizeNasionalStable = (items) => normalizeNasional(items);
-const normalizeProvinsiStable = (items) => normalizeProvinsi(items);
 const normalizeGrafStable = (items) => normalizeGrafSelisih(items);
 
 // ==========================================
@@ -467,10 +532,7 @@ export function HargaNasional() {
 // ==========================================
 
 export function HargaProvinsi() {
-  const { data, loading, error } = useApiData(
-    fetchProvinsi,
-    normalizeProvinsiStable,
-  );
+  const { data, loading, error, progress } = useHargaProvinsi();
 
   const {
     data: masterProvinsi,
@@ -499,30 +561,46 @@ export function HargaProvinsi() {
 
   const [sortPeriode, setSortPeriode] = useState("terbaru");
 
-  const filteredData = data.filter(
-    (item) =>
-      (province === "Semua" || item.region === province) &&
-      (commodity === "Semua" || item.commodity === commodity),
+  const filteredData = useMemo(
+    () =>
+      data.filter(
+        (item) =>
+          (province === "Semua" || item.region === province) &&
+          (commodity === "Semua" || item.commodity === commodity),
+      ),
+    [data, province, commodity],
   );
 
   const daftarPeriode = masterPeriode.map((item) => item.label);
 
-  const dataPeriode = filteredData.filter((item) => {
-    if (jenisPeriode === "satu") {
-      return !periodeAwal || item.month === periodeAwal;
-    }
+  const dataPeriode = useMemo(
+    () =>
+      filteredData.filter((item) => {
+        if (jenisPeriode === "satu") {
+          return !periodeAwal || item.month === periodeAwal;
+        }
 
-    const nilaiPeriode = getNilaiPeriode(item.month);
-    const nilaiAwal = periodeAwal ? getNilaiPeriode(periodeAwal) : -Infinity;
-    const nilaiAkhir = periodeAkhir ? getNilaiPeriode(periodeAkhir) : Infinity;
+        const nilaiPeriode = getNilaiPeriode(item.month);
+        const nilaiAwal = periodeAwal
+          ? getNilaiPeriode(periodeAwal)
+          : -Infinity;
+        const nilaiAkhir = periodeAkhir
+          ? getNilaiPeriode(periodeAkhir)
+          : Infinity;
 
-    return nilaiPeriode >= nilaiAwal && nilaiPeriode <= nilaiAkhir;
-  });
+        return nilaiPeriode >= nilaiAwal && nilaiPeriode <= nilaiAkhir;
+      }),
+    [filteredData, jenisPeriode, periodeAwal, periodeAkhir],
+  );
 
-  const result = [...dataPeriode].sort((a, b) => {
-    const selisih = getNilaiPeriode(a.month) - getNilaiPeriode(b.month);
-    return sortPeriode === "terbaru" ? -selisih : selisih;
-  });
+  const result = useMemo(
+    () =>
+      [...dataPeriode].sort((a, b) => {
+        const selisih = getNilaiPeriode(a.month) - getNilaiPeriode(b.month);
+        return sortPeriode === "terbaru" ? -selisih : selisih;
+      }),
+    [dataPeriode, sortPeriode],
+  );
 
   const handleReset = () => {
     setProvince("Semua");
@@ -545,7 +623,11 @@ export function HargaProvinsi() {
         description="Telusuri harga komoditas berdasarkan provinsi dan periode."
       />
 
-      {loading && <LoadingMessage text="Memuat data harga provinsi..." />}
+      {loading && (
+        <LoadingMessage
+          text={`Memuat data harga provinsi... ${progress.toLocaleString("id-ID")} baris diterima`}
+        />
+      )}
       {error && <ErrorMessage message={error} />}
       {masterError && <ErrorMessage message={masterError} />}
 
@@ -679,7 +761,7 @@ export function HargaProvinsi() {
           <div className="table-heading">
             <div>
               <h3>Riwayat Harga Provinsi</h3>
-              <p>{result.length} data ditemukan</p>
+              <p>{result.length.toLocaleString("id-ID")} data ditemukan</p>
             </div>
             <span className="table-badge">PROVINSI</span>
           </div>
@@ -717,11 +799,9 @@ export function PerbandinganHarga() {
   const [period, setPeriod] = useState("");
 
   const availableCommodities = [...new Set(data.map((item) => item.commodity))];
-
   const availablePeriods = [...new Set(data.map((item) => item.periodCode))];
 
   const selectedCommodity = commodity || availableCommodities[0] || "";
-
   const selectedPeriod = period || availablePeriods[0] || "";
 
   const result = data

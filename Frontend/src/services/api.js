@@ -1,17 +1,32 @@
 const API_URL = "/api";
 
+// Cache sementara agar request yang sama tidak diulang
+const cache = new Map();
+
+async function fetchData(url) {
+  if (cache.has(url)) {
+    return cache.get(url);
+  }
+
+  const response = await fetch(url);
+
+  if (!response.ok) {
+    throw new Error(`Gagal mengambil data: ${url}`);
+  }
+
+  const result = await response.json();
+
+  cache.set(url, result);
+  return result;
+}
+
+// Untuk endpoint yang mengambil seluruh halaman
 async function fetchAllPages(endpoint) {
   let url = `${API_URL}/${endpoint}`;
   let allItems = [];
 
   while (url) {
-    const response = await fetch(url);
-
-    if (!response.ok) {
-      throw new Error(`Gagal mengambil data dari endpoint ${endpoint}`);
-    }
-
-    const result = await response.json();
+    const result = await fetchData(url);
 
     const items = Array.isArray(result)
       ? result
@@ -25,6 +40,12 @@ async function fetchAllPages(endpoint) {
   }
 
   return allItems;
+}
+
+// Mengambil satu halaman data provinsi saja
+export async function getHargaProvinsiPage(limit = 500, offset = 0) {
+  const url = `${API_URL}/provinsi?limit=${limit}&offset=${offset}`;
+  return fetchData(url);
 }
 
 export async function getMaster(tipe) {
