@@ -21,14 +21,7 @@ async function fetchAllPages(endpoint) {
 
     const nextLink = result?.links?.find((link) => link.rel === "next");
 
-    url = nextLink?.href
-      ? result.links
-          .find((link) => link.rel === "next")
-          .href.replace(
-            /^https:\/\/iacademy\.oracle\.com\/ords\/id_b633_sql_s35\/ssbp/,
-            "/api",
-          )
-      : null;
+    url = nextLink?.href || null;
   }
 
   return allItems;
