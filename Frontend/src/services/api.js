@@ -1,40 +1,48 @@
-const API_URL = import.meta.env.VITE_API_URL;
+const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, "");
 
-export async function getHargaNasional() {
-  const response = await fetch(`${API_URL}/harga/nasional/`);
-
-  if (!response.ok) {
-    throw new Error("Gagal mengambil data nasional");
-  }
-
-  return response.json();
-}
-
-export async function getHargaProvinsi() {
-  let url = `${API_URL}/provinsi`;
-  let semuaData = [];
+async function fetchAllPages(endpoint) {
+  let url = `${API_URL}/${endpoint}`;
+  let allItems = [];
 
   while (url) {
     const response = await fetch(url);
 
     if (!response.ok) {
-      throw new Error("Gagal mengambil data provinsi");
+      throw new Error(`Gagal mengambil data dari endpoint ${endpoint}`);
     }
 
-    const data = await response.json();
+    const result = await response.json();
 
-    const dataFormatReact = data.items.map((item) => ({
-      month: item.periode,
-      commodity: item.komoditas,
-      region: item.provinsi,
-      price: item.harga,
-      periodCode: item.periode_kode,
-    }));
+    const items = Array.isArray(result)
+      ? result
+      : result?.items || result?.data || [];
 
-    semuaData = [...semuaData, ...dataFormatReact];
+    allItems = [...allItems, ...items];
 
-    url = data.links?.find((link) => link.rel === "next")?.href || null;
+    const nextLink = result?.links?.find((link) => link.rel === "next");
+
+    url = nextLink?.href || null;
   }
 
-  return semuaData;
+  return allItems;
+}
+
+// Mengambil data master untuk dropdown
+export async function getMaster(tipe) {
+  return fetchAllPages(`master/${encodeURIComponent(tipe)}`);
+}
+
+// Mengambil data harga nasional
+export async function getHargaNasional() {
+  return fetchAllPages("nasional");
+}
+
+// Mengambil data harga provinsi
+export async function getHargaProvinsi() {
+  return fetchAllPages("provinsi");
+}
+
+// Mengambil data grafik selisih
+export async function getGrafSelisih() {
+  return fetchAllPages("graf-selisih");
 }
