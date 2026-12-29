@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL?.replace(/\/$/, "");
+const API_URL = "/api";
 
 async function fetchAllPages(endpoint) {
   let url = `${API_URL}/${endpoint}`;
@@ -21,28 +21,31 @@ async function fetchAllPages(endpoint) {
 
     const nextLink = result?.links?.find((link) => link.rel === "next");
 
-    url = nextLink?.href || null;
+    url = nextLink?.href
+      ? result.links
+          .find((link) => link.rel === "next")
+          .href.replace(
+            /^https:\/\/iacademy\.oracle\.com\/ords\/id_b633_sql_s35\/ssbp/,
+            "/api",
+          )
+      : null;
   }
 
   return allItems;
 }
 
-// Mengambil data master untuk dropdown
 export async function getMaster(tipe) {
   return fetchAllPages(`master/${encodeURIComponent(tipe)}`);
 }
 
-// Mengambil data harga nasional
 export async function getHargaNasional() {
   return fetchAllPages("nasional");
 }
 
-// Mengambil data harga provinsi
 export async function getHargaProvinsi() {
   return fetchAllPages("provinsi");
 }
 
-// Mengambil data grafik selisih
 export async function getGrafSelisih() {
   return fetchAllPages("graf-selisih");
 }
