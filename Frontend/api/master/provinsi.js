@@ -1,5 +1,5 @@
-import { proxy } from "./_proxy.js";
+import { proxy } from "../_proxy.js";
 
 export default function handler(req, res) {
-  return proxy(req, res, "provinsi");
+  return proxy(req, res, "master/provinsi");
 }
