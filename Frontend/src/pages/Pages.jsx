@@ -5,8 +5,6 @@ import {
   getGrafSelisih,
   getMaster,
 } from "../services/api";
-import { manualSort } from "../utils/sorting";
-
 // ==========================================
 // FUNGSI BANTU
 // ==========================================
