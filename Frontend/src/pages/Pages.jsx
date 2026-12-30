@@ -5,6 +5,7 @@ import {
   getGrafSelisih,
   getMaster,
 } from "../services/api";
+import { manualSort } from "../utils/sorting";
 
 // ==========================================
 // FUNGSI BANTU
@@ -103,6 +104,65 @@ const normalizeGrafSelisih = (items) =>
     difference: Number(item.selisih_rp),
     weight: Number(item.bobot_jarak_harga),
   }));
+
+// ==========================================
+// ALGORITMA SORTING MANUAL
+// ==========================================
+
+function bubbleSort(data, compare) {
+  const result = [...data];
+
+  for (let i = 0; i < result.length - 1; i++) {
+    let swapped = false;
+
+    for (let j = 0; j < result.length - 1 - i; j++) {
+      if (compare(result[j], result[j + 1]) > 0) {
+        const temp = result[j];
+        result[j] = result[j + 1];
+        result[j + 1] = temp;
+        swapped = true;
+      }
+    }
+
+    if (!swapped) break;
+  }
+
+  return result;
+}
+
+function selectionSort(data, compare) {
+  const result = [...data];
+
+  for (let i = 0; i < result.length - 1; i++) {
+    let selectedIndex = i;
+
+    for (let j = i + 1; j < result.length; j++) {
+      if (compare(result[j], result[selectedIndex]) < 0) {
+        selectedIndex = j;
+      }
+    }
+
+    if (selectedIndex !== i) {
+      const temp = result[i];
+      result[i] = result[selectedIndex];
+      result[selectedIndex] = temp;
+    }
+  }
+
+  return result;
+}
+
+function manualSort(data, method, compare) {
+  if (method === "bubble") {
+    return bubbleSort(data, compare);
+  }
+
+  if (method === "selection") {
+    return selectionSort(data, compare);
+  }
+
+  return [...data];
+}
 
 // ==========================================
 // CUSTOM HOOK
@@ -335,6 +395,37 @@ function DataTable({ data, showRegion = false }) {
   );
 }
 
+function SortControls({
+  method,
+  setMethod,
+  direction,
+  setDirection,
+  label = "Metode pengurutan",
+}) {
+  return (
+    <>
+      <div className="filter-field">
+        <label>{label}</label>
+        <select value={method} onChange={(e) => setMethod(e.target.value)}>
+          <option value="bubble">Bubble Sort</option>
+          <option value="selection">Selection Sort</option>
+        </select>
+      </div>
+
+      <div className="filter-field">
+        <label>Urutan</label>
+        <select
+          value={direction}
+          onChange={(e) => setDirection(e.target.value)}
+        >
+          <option value="asc">Terkecil / Terlama ke Terbesar / Terbaru</option>
+          <option value="desc">Terbesar / Terbaru ke Terkecil / Terlama</option>
+        </select>
+      </div>
+    </>
+  );
+}
+
 function LoadingMessage({ text = "Memuat data..." }) {
   return <p>{text}</p>;
 }
@@ -433,30 +524,26 @@ export function HargaNasional() {
 
   const [search, setSearch] = useState("");
   const [commodity, setCommodity] = useState("Semua");
-  const [sort, setSort] = useState("default");
+  const [sortMethod, setSortMethod] = useState("bubble");
+  const [sortDirection, setSortDirection] = useState("asc");
 
   const result = useMemo(() => {
-    let rows = data.filter(
+    const rows = data.filter(
       (item) =>
         item.commodity.toLowerCase().includes(search.toLowerCase()) &&
         (commodity === "Semua" || item.commodity === commodity),
     );
 
-    if (sort === "asc") {
-      rows.sort((a, b) => a.price - b.price);
-    }
-
-    if (sort === "desc") {
-      rows.sort((a, b) => b.price - a.price);
-    }
-
-    return rows;
-  }, [data, search, commodity, sort]);
+    return manualSort(rows, sortMethod, (a, b) =>
+      sortDirection === "asc" ? a.price - b.price : b.price - a.price,
+    );
+  }, [data, search, commodity, sortMethod, sortDirection]);
 
   const handleReset = () => {
     setSearch("");
     setCommodity("Semua");
-    setSort("default");
+    setSortMethod("bubble");
+    setSortDirection("asc");
   };
 
   return (
@@ -498,14 +585,13 @@ export function HargaNasional() {
               </select>
             </div>
 
-            <div className="filter-field">
-              <label>Urutkan harga sekarang</label>
-              <select value={sort} onChange={(e) => setSort(e.target.value)}>
-                <option value="default">Default</option>
-                <option value="asc">Termurah</option>
-                <option value="desc">Termahal</option>
-              </select>
-            </div>
+            <SortControls
+              method={sortMethod}
+              setMethod={setSortMethod}
+              direction={sortDirection}
+              setDirection={setSortDirection}
+              label="Metode pengurutan harga"
+            />
 
             <button className="reset-button" onClick={handleReset}>
               Reset
@@ -559,7 +645,8 @@ export function HargaProvinsi() {
   const [periodeAwal, setPeriodeAwal] = useState("");
   const [periodeAkhir, setPeriodeAkhir] = useState("");
 
-  const [sortPeriode, setSortPeriode] = useState("terbaru");
+  const [sortMethod, setSortMethod] = useState("bubble");
+  const [sortDirection, setSortDirection] = useState("desc");
 
   const filteredData = useMemo(
     () =>
@@ -593,14 +680,21 @@ export function HargaProvinsi() {
     [filteredData, jenisPeriode, periodeAwal, periodeAkhir],
   );
 
-  const result = useMemo(
-    () =>
-      [...dataPeriode].sort((a, b) => {
-        const selisih = getNilaiPeriode(a.month) - getNilaiPeriode(b.month);
-        return sortPeriode === "terbaru" ? -selisih : selisih;
-      }),
-    [dataPeriode, sortPeriode],
-  );
+  const result = useMemo(() => {
+    const compare = (a, b) => {
+      const difference = getNilaiPeriode(a.month) - getNilaiPeriode(b.month);
+
+      return sortDirection === "desc" ? -difference : difference;
+    };
+
+    // Algoritma manual digunakan untuk data maksimal 2.000 baris.
+    if (dataPeriode.length <= 2000) {
+      return manualSort(dataPeriode, sortMethod, compare);
+    }
+
+    // Fallback untuk menjaga performa pada data berukuran besar.
+    return [...dataPeriode].sort(compare);
+  }, [dataPeriode, sortMethod, sortDirection]);
 
   const handleReset = () => {
     setProvince("Semua");
@@ -608,7 +702,8 @@ export function HargaProvinsi() {
     setJenisPeriode("satu");
     setPeriodeAwal("");
     setPeriodeAkhir("");
-    setSortPeriode("terbaru");
+    setSortMethod("bubble");
+    setSortDirection("desc");
   };
 
   const masterLoading = loadingProvinsi || loadingKomoditas || loadingPeriode;
@@ -742,21 +837,25 @@ export function HargaProvinsi() {
               </div>
             )}
 
-            <div className="filter-field">
-              <label>Urutkan periode</label>
-              <select
-                value={sortPeriode}
-                onChange={(e) => setSortPeriode(e.target.value)}
-              >
-                <option value="terbaru">Terbaru ke Terlama</option>
-                <option value="terlama">Terlama ke Terbaru</option>
-              </select>
-            </div>
+            <SortControls
+              method={sortMethod}
+              setMethod={setSortMethod}
+              direction={sortDirection}
+              setDirection={setSortDirection}
+              label="Metode pengurutan periode"
+            />
 
             <button className="reset-button" onClick={handleReset}>
               Reset
             </button>
           </div>
+
+          {dataPeriode.length > 2000 && (
+            <p className="empty-state">
+              Data lebih dari 2.000 baris. Pengurutan otomatis digunakan untuk
+              menjaga performa website.
+            </p>
+          )}
 
           <div className="table-heading">
             <div>
@@ -797,20 +896,29 @@ export function PerbandinganHarga() {
 
   const [commodity, setCommodity] = useState("");
   const [period, setPeriod] = useState("");
+  const [sortMethod, setSortMethod] = useState("bubble");
+  const [sortDirection, setSortDirection] = useState("asc");
 
   const availableCommodities = [...new Set(data.map((item) => item.commodity))];
+
   const availablePeriods = [...new Set(data.map((item) => item.periodCode))];
 
   const selectedCommodity = commodity || availableCommodities[0] || "";
   const selectedPeriod = period || availablePeriods[0] || "";
 
-  const result = data
-    .filter(
+  const result = useMemo(() => {
+    const rows = data.filter(
       (item) =>
         item.commodity === selectedCommodity &&
         item.periodCode === selectedPeriod,
-    )
-    .sort((a, b) => a.destinationPrice - b.destinationPrice);
+    );
+
+    return manualSort(rows, sortMethod, (a, b) =>
+      sortDirection === "asc"
+        ? a.destinationPrice - b.destinationPrice
+        : b.destinationPrice - a.destinationPrice,
+    );
+  }, [data, selectedCommodity, selectedPeriod, sortMethod, sortDirection]);
 
   const highest = result.length
     ? Math.max(
@@ -863,6 +971,14 @@ export function PerbandinganHarga() {
                 ))}
               </select>
             </div>
+
+            <SortControls
+              method={sortMethod}
+              setMethod={setSortMethod}
+              direction={sortDirection}
+              setDirection={setSortDirection}
+              label="Metode pengurutan harga tujuan"
+            />
           </div>
 
           <div className="table-heading">
@@ -938,12 +1054,22 @@ export function AnalisisPerubahan() {
   } = useMasterData("komoditas");
 
   const [commodity, setCommodity] = useState("");
+  const [sortMethod, setSortMethod] = useState("bubble");
+  const [sortDirection, setSortDirection] = useState("asc");
 
   const selectedCommodity = commodity || masterKomoditas[0]?.label || "";
 
-  const rows = data
-    .filter((item) => item.commodity === selectedCommodity)
-    .sort((a, b) => getNilaiPeriode(a.month) - getNilaiPeriode(b.month));
+  const rows = useMemo(() => {
+    const filteredRows = data.filter(
+      (item) => item.commodity === selectedCommodity,
+    );
+
+    return manualSort(filteredRows, sortMethod, (a, b) => {
+      const difference = getNilaiPeriode(a.month) - getNilaiPeriode(b.month);
+
+      return sortDirection === "asc" ? difference : -difference;
+    });
+  }, [data, selectedCommodity, sortMethod, sortDirection]);
 
   return (
     <>
@@ -973,6 +1099,14 @@ export function AnalisisPerubahan() {
                 ))}
               </select>
             </div>
+
+            <SortControls
+              method={sortMethod}
+              setMethod={setSortMethod}
+              direction={sortDirection}
+              setDirection={setSortDirection}
+              label="Metode pengurutan periode"
+            />
           </div>
 
           <div className="table-heading">
